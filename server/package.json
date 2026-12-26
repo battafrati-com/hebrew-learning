@@ -1,2 +1,2 @@
-{"name":"server","private":true,"scripts":{"start":"node index.js"},
-"dependencies":{"bcryptjs":"^2.4.3","express":"^4.21.2","jsonwebtoken":"^9.0.2","mongoose":"^8.9.0"}}
+{"name":"server","private":true,"scripts":{"start":"node index.js","postinstall":"cd client && npm install && npx expo export -p web --output-dir ../public"},
+"dependencies":{"bcryptjs":"^2.4.3","express":"^4.21.2","jsonwebtoken":"^9.0.2","mongoose":"^9.13.6"}}

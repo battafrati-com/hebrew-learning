@@ -7,6 +7,7 @@ const User = mongoose.model('User', new mongoose.Schema({
   streak: { type: Number, default: 0 }, lastDay: String,
   friends: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }] }));
 const app = express(); app.use(express.json());
+app.use(express.static(__dirname + '/public'));
 const h = f => (q, r) => f(q, r).catch(e => { console.error(e); r.status(400).json({ error: 'Не получилось. Проверьте данные и попробуйте ещё раз.' }); });
 const out = u => ({ token: jwt.sign({ id: u.id }, JWT_SECRET, { expiresIn: '30d' }), id: u.id, name: u.name, avatar: u.avatar, streak: u.streak });
 const auth = (q, r, next) => { try { q.uid = jwt.verify((q.headers.authorization || '').slice(7), JWT_SECRET).id; next(); } catch { r.sendStatus(401); } };
