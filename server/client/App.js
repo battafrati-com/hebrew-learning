@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View, AccessibilityInfo } from 'react-native';
+import { Animated, Easing, Linking, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View, AccessibilityInfo } from 'react-native';
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Speech from 'expo-speech';
@@ -33,6 +33,8 @@ export default function App() {
   const [tab, setTab] = useState('verbs'), [p, setP] = useState(0), [error, setError] = useState(''), [note, setNote] = useState('');
   const [playing, setPlaying] = useState(false), [calm, setCalm] = useState(false);
   const [open, setOpen] = useState({});
+  const [ex, setEx] = useState(null);
+  const asked = useRef(null);
   const player = useRef(null), turn = useRef(0);
   const pulse = useRef(new Animated.Value(1)).current, fade = useRef(new Animated.Value(1)).current;
 
@@ -55,17 +57,17 @@ export default function App() {
     if (Platform.OS === 'web') old.pause(); else old.remove();
   }
   // Три повтора: сначала звук с сервера, при ошибке — голос самого устройства
-  function play() {
+  function play(text, times) {
     stop(); setNote(''); setPlaying(true);
-    const my = turn.current, text = card.he, url = `${API}/tts?t=${encodeURIComponent(text)}`;
-    let left = 3, failed = false;
+    const my = turn.current, url = `${API}/tts?t=${encodeURIComponent(text)}`;
+    let left = times, failed = false;
     const done = () => { if (my === turn.current) { setPlaying(false); setShown(true); } };
     const fallback = () => {
       if (failed || my !== turn.current) return;
       failed = true;
       setNote('Играет голос устройства. Если тихо, откройте текст кнопкой ниже.');
-      [1, 2, 3].forEach(n => Speech.speak(text, { language: 'he-IL', rate: 0.8,
-        onDone: n === 3 ? done : undefined, onError: () => { setPlaying(false); setNote('Звук не получился. Откройте текст и проверьте громкость.'); } }));
+      Array.from({ length: times }, (_, i) => Speech.speak(text, { language: 'he-IL', rate: 0.8,
+        onDone: i === times - 1 ? done : undefined, onError: () => { setPlaying(false); setNote('Звук не получился. Откройте текст и проверьте громкость.'); } }));
     };
     if (Platform.OS === 'web') {
       const a = new window.Audio(url); player.current = a;
@@ -84,14 +86,25 @@ export default function App() {
   }
 
   function next(d) {
-    stop(); setNote('');
-    const all = d.table.flatMap(x => x.rows.filter(r => !r.unused).flatMap(r =>
-      Object.keys(TENSES).map(t => ({ he: `${x.pronoun} ${r[t].he.split(' / ')[0]}`, ru: `${x.ru}: ${r[t].ru}` }))));
+    stop(); setNote(''); setEx(null); asked.current = null;
+    const all = d.table.flatMap((x, p) => x.rows.flatMap((r, b) => r.unused ? [] :
+      Object.keys(TENSES).map(t => ({ query: `root=${encodeURIComponent(d.id)}&p=${p}&b=${b}&t=${t}`, he: `${x.pronoun} ${r[t].he.split(' / ')[0]}`, ru: `${x.ru}: ${r[t].ru}` }))));
     const c = pick(all), options = new Set([c.ru]);
     while (options.size < 4) options.add(pick(all).ru);
     setCard({ ...c, options: [...options].sort(() => Math.random() - 0.5) });
     setShown(false); setAnswer(null);
     if (!calm) { fade.setValue(0); Animated.timing(fade, { toValue: 1, duration: 350, useNativeDriver: Platform.OS !== 'web' }).start(); }
+  }
+  // После ответа подбираем предложение с этой формой
+  function reply(option) {
+    if (answer) return;
+    setAnswer(option); loadExample();
+  }
+  function loadExample() {
+    const query = card.query;
+    asked.current = query; setEx({ loading: true });
+    const set = value => { if (asked.current === query) setEx(value); };
+    get(`/example?${query}`).then(set).catch(() => set({ failed: true }));
   }
   const choose = id => { setError(''); get(`/verbs?root=${encodeURIComponent(id)}`).then(d => { setData(d); setP(0); next(d); setTab('card'); })
     .catch(() => setError('Не удалось загрузить корень. Нажмите на глагол ещё раз.')); };
@@ -128,15 +141,29 @@ export default function App() {
                 <Text style={s.small}>корень {data.root}</Text>
                 <Text style={s.big}>{shown ? card.he : '✦'}</Text>
                 <Animated.View style={{ transform: [{ scale: pulse }], alignSelf: 'stretch' }}>
-                  <Btn title={playing ? 'Звучит…' : '🔊 Послушать'} color={C.white} style={{ backgroundColor: '#6B4FC4' }} onPress={play} />
+                  <Btn title={playing ? 'Звучит…' : '🔊 Послушать'} color={C.white} style={{ backgroundColor: '#6B4FC4' }} onPress={() => play(card.he, 3)} />
                 </Animated.View>
               </View>
             </LinearGradient>
             {!!note && <Text style={s.note}>{note}</Text>}
             {!shown && <Btn title="Показать текст" onPress={() => setShown(true)} />}
-            {shown && card.options.map(o => <Btn key={o} title={o} onPress={() => !answer && setAnswer(o)}
+            {shown && card.options.map(o => <Btn key={o} title={o} onPress={() => reply(o)}
               style={answer && (o === card.ru ? s.right : answer === o && s.wrong)} />)}
             {answer && <Btn title={answer === card.ru ? 'Верно! Дальше' : 'Правильный ответ отмечен. Дальше'} style={s.active} onPress={() => next(data)} />}
+            {answer && ex && <View style={[s.panel, s.chosen]}>
+              <Text style={s.binyan}>Пример</Text>
+              {ex.loading && <Text style={s.hint}>Ищу предложение…</Text>}
+              {ex.failed && <Btn title="Не удалось загрузить. Попробовать ещё раз" onPress={loadExample} />}
+              {ex.none && <Text style={s.hint}>В Tatoeba нет предложения с этой формой.</Text>}
+              {ex.he && <View>
+                <Text style={s.sentence}>{ex.he}</Text>
+                <Text style={s.hint}>{ex.ru}</Text>
+                <Btn title="🔊 Послушать предложение" onPress={() => play(ex.he, 1)} />
+                {!ex.withPronoun && <Text style={s.small}>Местоимения в предложении может не быть: лицо видно по форме глагола.</Text>}
+                {ex.machine && <Text style={s.small}>Перевод машинный.</Text>}
+                <Text style={[s.small, { textDecorationLine: 'underline' }]} accessibilityRole="link" onPress={() => Linking.openURL(ex.url)}>{ex.source}, CC BY 2.0 FR</Text>
+              </View>}
+            </View>}
             <Sparks run={answer === card.ru} />
           </Animated.View>}
 
@@ -182,5 +209,6 @@ const s = StyleSheet.create({
   frame: { borderRadius: 28, padding: 3, marginVertical: 8 },
   card: { backgroundColor: '#FBF9FF', borderRadius: 25, padding: 20, alignItems: 'center' },
   big: { fontSize: 42, lineHeight: 72, color: C.ink, textAlign: 'center', marginVertical: 18, writingDirection: 'rtl' },
+  sentence: { fontSize: 25, lineHeight: 40, color: C.ink, textAlign: 'center', writingDirection: 'rtl' },
   sparks: { position: 'absolute', top: 120, left: '50%' }
 });

@@ -1,6 +1,7 @@
 const express = require('express'), mongoose = require('mongoose');
 const bcrypt = require('bcryptjs'), jwt = require('jsonwebtoken');
 const verbs = require('./verbs');
+const { example } = require('./example');
 const { MONGODB_URI, JWT_SECRET, PORT = 3000 } = process.env;
 const User = mongoose.model('User', new mongoose.Schema({
   name: { type: String, unique: true, required: true }, hash: String, avatar: String,
@@ -15,6 +16,23 @@ const day = (ago = 0) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jeru
 app.get('/health', (q, r) => r.send('ok'));
 app.get('/roots', (q, r) => r.json(verbs.roots));
 app.get('/verbs', (q, r) => r.json(verbs.table(q.query.root)));
+const examples = new Map();
+app.get('/example', async (q, r) => {
+  const p = Number(q.query.p), tense = String(q.query.t);
+  const x = verbs.table(q.query.root).table[p], form = x?.rows[Number(q.query.b)]?.[tense]?.he;
+  if (!form) return r.sendStatus(404);
+  const key = `${q.query.root} ${p} ${q.query.b} ${tense}`;
+  try {
+    let found = examples.get(key);
+    if (!found) {
+      found = await example(x.pronoun, form.split(' / ')[0], p, tense);
+      if (examples.size > 2000) examples.clear();
+      examples.set(key, found);
+    }
+    if (found.he) phrases.add(found.he);
+    r.json(found);
+  } catch (e) { console.error(e.message); r.sendStatus(502); }
+});
 // Озвучка: принимаем только фразы из наших таблиц, чтобы сервер не стал открытым прокси.
 const phrases = new Set(verbs.roots.flatMap(({ id }) => verbs.table(id).table.flatMap(x => x.rows.filter(v => !v.unused)
   .flatMap(v => ['past', 'present', 'future'].map(t => `${x.pronoun} ${v[t].he.split(' / ')[0]}`)))));
