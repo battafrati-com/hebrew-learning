@@ -32,6 +32,7 @@ export default function App() {
   const [shown, setShown] = useState(false), [answer, setAnswer] = useState(null);
   const [tab, setTab] = useState('verbs'), [p, setP] = useState(0), [error, setError] = useState(''), [note, setNote] = useState('');
   const [playing, setPlaying] = useState(false), [calm, setCalm] = useState(false);
+  const [open, setOpen] = useState({});
   const player = useRef(null), turn = useRef(0);
   const pulse = useRef(new Animated.Value(1)).current, fade = useRef(new Animated.Value(1)).current;
 
@@ -109,13 +110,16 @@ export default function App() {
 
           {tab === 'verbs' && <View>
             <Text style={s.hint}>{roots.length ? 'Выберите корень, с которым будете работать' : 'Загружаю…'}</Text>
-            {roots.map(r => <Pressable key={r.id} accessibilityRole="button" onPress={() => choose(r.id)} style={[s.panel, data?.id === r.id && s.chosen]}>
-              <Text style={s.root}>{r.root}</Text>
-              {r.verbs.map(v => <View key={v.he} style={s.verbRow}>
-                <Text style={s.verbRu}>{v.ru}{'\n'}<Text style={s.small}>{v.binyan}</Text></Text>
-                <Text style={s.verbHe}>{v.he}</Text>
-              </View>)}
-            </Pressable>)}
+            {roots.map(r => <View key={r.id} style={[s.panel, data?.id === r.id && s.chosen]}>
+              <Pressable accessibilityRole="button" onPress={() => choose(r.id)}>
+                <Text style={s.root}>{r.root}</Text>
+                {r.verbs.filter(v => open[r.id] || v.main).map(v => <View key={v.binyan} style={s.verbRow}>
+                  <Text style={s.verbRu}>{v.he ? v.ru + '\n' : ''}<Text style={s.small}>{v.binyan}</Text></Text>
+                  {v.he ? <Text style={s.verbHe}>{v.he}</Text> : <Text style={s.small}>{v.note}</Text>}
+                </View>)}
+              </Pressable>
+              <Btn title={open[r.id] ? 'Свернуть ▲' : 'Все биньяны ▼'} style={s.chip} onPress={() => setOpen(o => ({ ...o, [r.id]: !o[r.id] }))} />
+            </View>)}
           </View>}
 
           {tab === 'card' && card && <Animated.View style={{ opacity: fade }}>

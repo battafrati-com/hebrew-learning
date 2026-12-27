@@ -21,11 +21,17 @@ const M = {
     future: fut(['אַ','תַּ','יַ','נַ'], '1ְ2*ִי3', '1ְ2*ִי3') }),
   hitpael: () => ({ past: past('הִתְ1*ַ2ַּ3', 'הִתְ1*ַ2ֵּ3', 'הִתְ1*ַ2ְּ3', 'הִתְ1*ַ2ַּ3'), present: s('מִתְ1*ַ2ֵּ3 מִתְ1*ַ2ֶּ3ֶת מִתְ1*ַ2ְּ3ִים מִתְ1*ַ2ְּ3וֹת'),
     future: fut(['אֶתְ','תִּתְ','יִתְ','נִתְ'], '1*ַ2ֵּ3', '1*ַ2ְּ3') }),
-  hufal: () => ({ past: {3:'הוּ1ְ2*ַ3',4:'הוּ1ְ2*ְ3ָה',8:'הוּ1ְ2*ְ3וּ',9:'הוּ1ְ2*ְ3וּ'}, present: s('מוּ1ְ2*ָ3 מוּ1ְ2*ֶ3ֶת מוּ1ְ2*ָ3ִים מוּ1ְ2*ָ3וֹת'),
-    future: {3:'יוּ1ְ2*ַ3',4:'תּוּ1ְ2*ַ3',8:'יוּ1ְ2*ְ3וּ',9:'יוּ1ְ2*ְ3וּ'} })
+  pual: () => ({ past: past('1*ֻ2ַּ3', '1*ֻ2ַּ3', '1*ֻ2ְּ3', '1*ֻ2ַּ3'), present: s('מְ1ֻ2ָּ3 מְ1ֻ2ֶּ3ֶת מְ1ֻ2ָּ3ִים מְ1ֻ2ָּ3וֹת'),
+    future: fut(['אֲ','תְּ','יְ','נְ'], '1ֻ2ַּ3', '1ֻ2ְּ3') }),
+  hufal: () => ({ past: past('הוּ1ְ2*ַ3', 'הוּ1ְ2*ַ3', 'הוּ1ְ2*ְ3', 'הוּ1ְ2*ַ3'), present: s('מוּ1ְ2*ָ3 מוּ1ְ2*ֶ3ֶת מוּ1ְ2*ָ3ִים מוּ1ְ2*ָ3וֹת'),
+    future: fut(['אוּ','תּוּ','יוּ','נוּ'], '1ְ2*ַ3', '1ְ2*ְ3') })
 };
+// Инфинитивы; у пуаль и hуфъаль их нет
+const INF = { paal: 'לִ1ְ2*ֹ3', nifal: 'לְהִ1ָּ2ֵ3', piel: 'לְ1ַ2ֵּ3', hifil: 'לְהַ1ְ2*ִי3', hitpael: 'לְהִתְ1*ַ2ֵּ3' };
 const FIN = { 'כ':'ך', 'מ':'ם', 'נ':'ן', 'פ':'ף', 'צ':'ץ' };
-const build = (t, root) => t.replace(/([123])(\*?)/g, (_, n, d) => root[n-1] + (d && 'בגדכפת'.includes(root[n-1][0]) ? 'ּ' : ''))
+// перестановка в hитпаэле перед свистящими и слияние перед ד ט ת
+const hit = (t, c) => t.replace(/תְ1\*/g, c === 'ס' || c === 'שׁ' ? '1ְתּ' : c === 'ז' ? '1ְדּ' : 'דטת'.includes(c) ? '1ּ' : '$&');
+const build = (t, root) => hit(t, root[0]).replace(/([123])(\*?)/g, (_, n, d) => root[n-1] + (d && 'בגדכפת'.includes(root[n-1][0]) ? 'ּ' : ''))
   .replace(/נְנוּ/g, 'נּוּ').replace(/([כמנפצ])([\u0591-\u05C7]*)$/, (_, c, v) => FIN[c] + v);
 // ru: прошедшее [он, она, они]; настоящее и будущее [я, ты, он, мы, вы, они]
 const v = (inf, mean, p, pr, f, a) => ({ inf, mean, a, ru: { past: r(p), present: r(pr), future: r(f) } });
@@ -56,16 +62,52 @@ const ROOTS = [
  ['רגשׁ', { hifil: v('לְהַרְגִּישׁ','чувствовать','почувствовал|почувствовала|почувствовали','чувствую|чувствуешь|чувствует|чувствуем|чувствуете|чувствуют','почувствую|почувствуешь|почувствует|почувствуем|почувствуете|почувствуют'),
    hitpael: imp('לְהִתְרַגֵּשׁ','волноваться','волновался|волновалась|волновались','волнуюсь|волнуешься|волнуется|волнуемся|волнуетесь|волнуются','волноваться') }]
 ];
+// Русские формы для регулярных глаголов
+const conj = x => ['ю','ешь','ет','ем','ете','ют'].map(e => x + e);
+const self = list => list.map(w => w + (/[аеёиоуыэюя]$/.test(w) ? 'сь' : 'ся'));
+const add = (mean, p, pr, f) => ({ mean, ru: { past: p, present: pr, future: f } });
+const im = (x, mean = x + 'ть') => add(mean, [x+'л', x+'ла', x+'ли'], conj(x), will(x + 'ть'));
+const imr = (x, mean = x + 'ться') => add(mean, self([x+'л', x+'ла', x+'ли']), self(conj(x)), will(x + 'ться'));
+// страдательный залог: краткое причастие (м. р. и основа) и основа настоящего времени
+const pas = (m, base, x) => add(`быть: ${m}`, [`был ${m}`, `была ${base}а`, `были ${base}ы`], self(conj(x)), will(`${base}(а)`));
+const MORE = {
+ 'כתב': { piel: im('подписыва', 'делать подписи'), pual: pas('подписан','подписан','подписыва') },
+ 'למד': { nifal: pas('изучен','изучен','изуча'), pual: pas('обучен','обучен','обуча'), hitpael: imr('обуча', 'осваивать ремесло') },
+ 'דבר': { nifal: imr('договарива'), pual: pas('оговорен','оговорен','оговарива'), hifil: im('истребля', 'истреблять (вредителей)'),
+   hufal: pas('уничтожен','уничтожен','уничтожа'), hitpael: imr('совеща', 'вести переговоры') },
+ 'ספר': { paal: im('счита'), nifal: pas('посчитан','посчитан','счита'), pual: pas('рассказан','рассказан','рассказыва'), hitpael: imr('подстрига', 'стричься') },
+ 'בקשׁ': { pual: pas('запрошен','запрошен','запрашива'), hitpael: imr('запрашива', 'получать просьбу') },
+ 'קבל': { hifil: im('совпада', 'быть параллельным'), hufal: pas('сопоставлен','сопоставлен','сопоставля'), hitpael: imr('принима') },
+ 'סגר': { nifal: imr('закрыва'), hifil: add('выдавать (властям)', r('выдал|выдала|выдали'), r('выдаю|выдаёшь|выдаёт|выдаём|выдаёте|выдают'), r('выдам|выдашь|выдаст|выдадим|выдадите|выдадут')),
+   hufal: pas('передан','передан','переправля'), hitpael: imr('замыка', 'замыкаться в себе') },
+ 'גמר': { nifal: imr('заканчива') },
+ 'פגשׁ': { nifal: imr('встреча'), hifil: im('устраива', 'устраивать встречу'), hufal: pas('представлен','представлен','представля') },
+ 'זכר': { nifal: im('вспомина'), hifil: im('напомина'), hufal: pas('упомянут','упомянут','упомина') },
+ 'לבשׁ': { nifal: pas('надет','надет','надева'), hifil: im('одева'), hufal: pas('одет','одет','одева'), hitpael: imr('одева') },
+ 'שׁמר': { nifal: imr('остерега'), piel: im('сохраня'), pual: pas('законсервирован','законсервирован','консервиру'), hitpael: imr('сохраня') },
+ 'בדק': { nifal: pas('проверен','проверен','проверя') },
+ 'מכר': { nifal: add('продаваться', r('продался|продалась|продались'), r('продаюсь|продаёшься|продаётся|продаёмся|продаётесь|продаются'), will('продаваться')), hitpael: imr('увлека', 'пристраститься') },
+ 'סבר': { paal: im('полага'), hufal: pas('истолкован','истолкован','толку'), hitpael: imr('оказыва', 'выясняться') },
+ 'זמנ': { piel: im('вызыва'), pual: pas('вызван','вызван','вызыва'), hufal: pas('приглашён','приглашен','приглаша'), hitpael: imr('подворачива', 'случайно оказаться') },
+ 'רגשׁ': { nifal: pas('взволнован','взволнован','волну'), piel: im('трога', 'трогать, волновать'), hufal: pas('замечен','замечен','ощуща') }
+};
+for (const [id, b] of ROOTS) { b.main = Object.keys(b)[0]; Object.assign(b, MORE[id]); }
 const label = root => root.match(/[א-ת]\u05C1?/g).join('-');
-const roots = ROOTS.map(([id, b]) => ({ id, root: label(id), verbs: Object.entries(b).filter(([, x]) => x.inf).map(([k, x]) => ({ he: x.inf, ru: x.mean, binyan: NAMES[k] })) }));
+const UNUSED = 'не употребляется или очень редко';
+const roots = ROOTS.map(([id, b]) => ({ id, root: label(id), verbs: Object.keys(NAMES).map(k => {
+  const x = b[k], binyan = NAMES[k];
+  if (!x) return { binyan, note: UNUSED };
+  const letters = id.match(/[א-ת]\u05C1?/g);
+  return { binyan, main: k === b.main, ru: x.mean, he: build(INF[k] || M[k]().past[3], letters) };
+}) }));
 const pres = [[0,1],0,1,0,1,[2,3],2,3,2,3], six = [0,1,1,2,2,3,4,4,5,5], pst = [0,0,0,0,1,2,2,2,2,2];
 function table(id) {
   const [rootId, bs] = ROOTS.find(x => x[0] === id) || ROOTS[0], letters = rootId.match(/[א-ת]\u05C1?/g);
-  const forms = Object.fromEntries(Object.entries(bs).map(([k, x]) => [k, M[k](x.a)]));
+  const forms = Object.fromEntries(Object.keys(NAMES).filter(k => bs[k]).map(k => [k, M[k](bs[k].a)]));
   return { id: rootId, root: label(rootId), table: P.map((he, i) => ({ pronoun: he, ru: RU[i], rows: Object.keys(NAMES).map(k => {
     const f = forms[k], binyan = NAMES[k];
-    if (!f) return { binyan, unused: 'от этого корня пока не учим' };
-    if (!f.past[i]) return { binyan, unused: 'в этом лице обычно не говорят' };
+    if (!f) return { binyan, unused: UNUSED };
+    if (rootId === 'כתב' && k === 'hufal' && ![3,4,8,9].includes(i)) return { binyan, unused: 'в этом лице обычно не говорят' };
     const t = (x, ru) => ({ he: [].concat(x).map(y => build(y, letters)).join(' / '), ru });
     const ru = bs[k].ru;
     return { binyan, past: t(f.past[i], ru.past[pst[i]]), present: t([].concat(pres[i]).map(n => f.present[n]), ru.present[six[i]]), future: t(f.future[i], ru.future[six[i]]) };
