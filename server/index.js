@@ -13,7 +13,27 @@ const out = u => ({ token: jwt.sign({ id: u.id }, JWT_SECRET, { expiresIn: '30d'
 const auth = (q, r, next) => { try { q.uid = jwt.verify((q.headers.authorization || '').slice(7), JWT_SECRET).id; next(); } catch { r.sendStatus(401); } };
 const day = (ago = 0) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(Date.now() - ago * 864e5);
 app.get('/health', (q, r) => r.send('ok'));
-app.get('/verbs', (q, r) => r.json({ root: verbs.root, table: verbs.table() }));
+app.get('/roots', (q, r) => r.json(verbs.roots));
+app.get('/verbs', (q, r) => r.json(verbs.table(q.query.root)));
+// Озвучка: принимаем только фразы из наших таблиц, чтобы сервер не стал открытым прокси.
+const phrases = new Set(verbs.roots.flatMap(({ id }) => verbs.table(id).table.flatMap(x => x.rows.filter(v => !v.unused)
+  .flatMap(v => ['past', 'present', 'future'].map(t => `${x.pronoun} ${v[t].he.split(' / ')[0]}`)))));
+const cache = new Map();
+app.get('/tts', async (q, r) => {
+  const text = String(q.query.t);
+  if (!phrases.has(text)) return r.sendStatus(404);
+  try {
+    let mp3 = cache.get(text);
+    if (!mp3) {
+      const res = await fetch('https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=iw&q=' + encodeURIComponent(text), { signal: AbortSignal.timeout(8000) });
+      if (!res.ok) throw new Error('tts ' + res.status);
+      mp3 = Buffer.from(await res.arrayBuffer());
+      if (cache.size > 500) cache.clear();
+      cache.set(text, mp3);
+    }
+    r.type('audio/mpeg').send(mp3);
+  } catch (e) { console.error(e.message); r.sendStatus(502); }
+});
 app.post('/register', h(async (q, r) => {
   const { name, password, avatar } = q.body;
   if (typeof name !== 'string' || typeof password !== 'string' || password.length < 8) throw new Error('bad input');
